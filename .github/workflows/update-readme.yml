@@ -1,6 +1,7 @@
-name: Actualizar Índice de Handbook
+name: Actualizar Índice Recursivo de Handbook
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -18,10 +19,10 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Generar índice automático de notas y scripts
+      - name: Generar índice completo de Handbook
         run: |
           python3 -c '
-          import os, re
+          import os, re, urllib.parse
 
           excluir = {"Borradores", "Plantillas", "assets", "images", "attachments"}
           categorias = sorted([
@@ -31,25 +32,36 @@ jobs:
 
           bloques = []
           for cat in categorias:
-              archivos = sorted([
-                  f for f in os.listdir(cat)
-                  if os.path.isfile(os.path.join(cat, f))
-                  and not f.startswith(".")
-                  and f.lower() != "readme.md"
-              ])
-              if archivos:
-                  enlaces = []
+              lineas = []
+              for root, dirs, files in os.walk(cat):
+                  dirs[:] = sorted([d for d in dirs if not d.startswith(".") and d not in excluir])
+                  archivos = sorted([f for f in files if not f.startswith(".") and f.lower() != "readme.md"])
+
+                  rel_dir = os.path.relpath(root, cat)
+                  nivel = 0 if rel_dir == "." else rel_dir.count(os.sep) + 1
+                  indent = "  " * nivel
+
+                  if rel_dir != ".":
+                      nombre_sub = os.path.basename(root)
+                      lineas.append(f"{indent}- **{nombre_sub}**")
+                      indent += "  "
+
                   for arch in archivos:
-                      ruta = os.path.join(cat, arch)
-                      titulo = arch
+                      ruta_fs = os.path.join(root, arch)
+                      ruta_url = "./" + urllib.parse.quote(ruta_fs.replace(os.sep, "/"))
+                      titulo = os.path.splitext(arch)[0] if arch.lower().endswith(".md") else arch
+
                       if arch.lower().endswith(".md"):
-                          with open(ruta, "r", encoding="utf-8") as nf:
-                              for linea in nf:
-                                  if linea.startswith("# "):
-                                      titulo = linea[2:].strip()
+                          with open(ruta_fs, "r", encoding="utf-8", errors="ignore") as nf:
+                              for l in nf:
+                                  if l.startswith("# "):
+                                      titulo = l[2:].strip()
                                       break
-                      enlaces.append(f"- [{titulo}](./{cat}/{arch})")
-                  bloques.append(f"### {cat}\n" + "\n".join(enlaces))
+
+                      lineas.append(f"{indent}- [{titulo}]({ruta_url})")
+
+              if lineas:
+                  bloques.append(f"### {cat}\n" + "\n".join(lineas))
 
           resultado = "\n\n".join(bloques) if bloques else "*(Próximamente)*"
 
