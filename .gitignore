@@ -7,3 +7,5 @@
 # Ignorar archivos basura del sistema operativo
 .DS_Store
 Thumbs.db
+.obsidian
+Borradores/
