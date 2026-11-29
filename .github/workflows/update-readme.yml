@@ -1,0 +1,75 @@
+name: Actualizar Índice de Handbook
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'README.md'
+      - '.github/**'
+
+permissions:
+  contents: write
+
+jobs:
+  update-index:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Generar índice automático de notas y scripts
+        run: |
+          python3 -c '
+          import os, re
+
+          excluir = {"Borradores", "Plantillas", "assets", "images", "attachments"}
+          categorias = sorted([
+              d for d in os.listdir(".")
+              if os.path.isdir(d) and not d.startswith(".") and d not in excluir
+          ])
+
+          bloques = []
+          for cat in categorias:
+              archivos = sorted([
+                  f for f in os.listdir(cat)
+                  if os.path.isfile(os.path.join(cat, f))
+                  and not f.startswith(".")
+                  and f.lower() != "readme.md"
+              ])
+              if archivos:
+                  enlaces = []
+                  for arch in archivos:
+                      ruta = os.path.join(cat, arch)
+                      titulo = arch
+                      if arch.lower().endswith(".md"):
+                          with open(ruta, "r", encoding="utf-8") as nf:
+                              for linea in nf:
+                                  if linea.startswith("# "):
+                                      titulo = linea[2:].strip()
+                                      break
+                      enlaces.append(f"- [{titulo}](./{cat}/{arch})")
+                  bloques.append(f"### {cat}\n" + "\n".join(enlaces))
+
+          resultado = "\n\n".join(bloques) if bloques else "*(Próximamente)*"
+
+          with open("README.md", "r", encoding="utf-8") as f:
+              contenido = f.read()
+
+          nuevo_contenido = re.sub(
+              r"(<!-- INDICE:START -->).*?(<!-- INDICE:END -->)",
+              rf"\1\n{resultado}\n\2",
+              contenido,
+              flags=re.DOTALL
+          )
+
+          with open("README.md", "w", encoding="utf-8") as f:
+              f.write(nuevo_contenido)
+          '
+
+      - name: Guardar cambios en README.md
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@://github.com"
+          git add README.md
+          git diff --staged --quiet || (git commit -m "docs: actualizar índice automático de handbook" && git push)
