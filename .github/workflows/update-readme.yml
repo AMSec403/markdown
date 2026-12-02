@@ -14,7 +14,6 @@ on:
 permissions:
   contents: write
 
-# Evita choques si Obsidian hace varios push seguidos
 concurrency:
   group: update-handbook-index
   cancel-in-progress: true
@@ -24,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Descargar repositorio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Generar índice desplegable de Handbook
         run: |
@@ -33,10 +32,10 @@ jobs:
 
           excluir = {"Borradores", "Plantillas", "assets", "images", "attachments", ".obsidian"}
 
-          def formatear_titulo(nombre):
+          def formatear_carpeta(nombre):
               if " " not in nombre and ("-" in nombre or "_" in nombre):
                   limpio = nombre.replace("-", " ").replace("_", " ").strip()
-                  return limpio.upper() + limpio[1:] if limpio else nombre
+                  return limpio[0].upper() + limpio[1:] if limpio else nombre
               return nombre.strip()
 
           def construir_arbol(ruta_actual):
@@ -60,7 +59,7 @@ jobs:
                   sub_ruta = os.path.join(ruta_actual, carpeta)
                   contenido_sub = construir_arbol(sub_ruta)
                   if contenido_sub:
-                      titulo_carpeta = formatear_titulo(carpeta)
+                      titulo_carpeta = formatear_carpeta(carpeta)
                       html.append(f"<details>\n<summary>📁 <strong>{titulo_carpeta}</strong></summary>\n<blockquote>\n{contenido_sub}\n</blockquote>\n</details>")
 
               if archivos:
@@ -69,8 +68,17 @@ jobs:
                       ruta_fs = os.path.join(ruta_actual, arch)
                       rel_path = os.path.relpath(ruta_fs, ".")
                       ruta_url = "./" + urllib.parse.quote(rel_path.replace(os.sep, "/"))
-                      nombre_sin_ext = os.path.splitext(arch)
-                      titulo = formatear_titulo(nombre_sin_ext)
+                      
+                      titulo = None
+                      with open(ruta_fs, "r", encoding="utf-8", errors="ignore") as nf:
+                          for l in nf:
+                              if l.startswith("# "):
+                                  titulo = l[2:].strip()
+                                  break
+                      
+                      if not titulo:
+                          titulo = f"⚠️ Sin título ({arch})"
+
                       items.append(f"<li>📄 <a href=\"{ruta_url}\">{titulo}</a></li>")
                   html.append("<ul>\n" + "\n".join(items) + "\n</ul>")
 
@@ -99,4 +107,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@://github.com"
           git add README.md
-          git diff --staged --quiet || (git commit -m "docs: actualizar índice desplegable de handbook" && git push)
+          if ! git diff --staged --quiet; then
+            git commit -m "docs: actualizar índice desplegable de handbook"
+            git pull --rebase origin main
+            git push
+          fi
