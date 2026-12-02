@@ -2,6 +2,8 @@ name: Actualizar Índice Recursivo de Handbook
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 */6 * * *'
   push:
     branches:
       - main
@@ -12,6 +14,11 @@ on:
 permissions:
   contents: write
 
+# Evita choques si Obsidian hace varios push seguidos
+concurrency:
+  group: update-handbook-index
+  cancel-in-progress: true
+
 jobs:
   update-index:
     runs-on: ubuntu-latest
@@ -19,51 +26,59 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Generar índice completo de Handbook
+      - name: Generar índice desplegable de Handbook
         run: |
           python3 -c '
           import os, re, urllib.parse
 
-          excluir = {"Borradores", "Plantillas", "assets", "images", "attachments"}
-          categorias = sorted([
-              d for d in os.listdir(".")
-              if os.path.isdir(d) and not d.startswith(".") and d not in excluir
-          ])
+          excluir = {"Borradores", "Plantillas", "assets", "images", "attachments", ".obsidian"}
 
-          bloques = []
-          for cat in categorias:
-              lineas = []
-              for root, dirs, files in os.walk(cat):
-                  dirs[:] = sorted([d for d in dirs if not d.startswith(".") and d not in excluir])
-                  archivos = sorted([f for f in files if not f.startswith(".") and f.lower() != "readme.md"])
+          def formatear_titulo(nombre):
+              if " " not in nombre and ("-" in nombre or "_" in nombre):
+                  limpio = nombre.replace("-", " ").replace("_", " ").strip()
+                  return limpio.upper() + limpio[1:] if limpio else nombre
+              return nombre.strip()
 
-                  rel_dir = os.path.relpath(root, cat)
-                  nivel = 0 if rel_dir == "." else rel_dir.count(os.sep) + 1
-                  indent = "  " * nivel
+          def construir_arbol(ruta_actual):
+              entradas = sorted(os.listdir(ruta_actual), key=str.lower)
+              carpetas = [
+                  d for d in entradas
+                  if os.path.isdir(os.path.join(ruta_actual, d))
+                  and not d.startswith(".")
+                  and d not in excluir
+              ]
+              archivos = [
+                  f for f in entradas
+                  if os.path.isfile(os.path.join(ruta_actual, f))
+                  and not f.startswith(".")
+                  and f.lower().endswith(".md")
+                  and f.lower() != "readme.md"
+              ]
 
-                  if rel_dir != ".":
-                      nombre_sub = os.path.basename(root)
-                      lineas.append(f"{indent}- **{nombre_sub}**")
-                      indent += "  "
+              html = []
+              for carpeta in carpetas:
+                  sub_ruta = os.path.join(ruta_actual, carpeta)
+                  contenido_sub = construir_arbol(sub_ruta)
+                  if contenido_sub:
+                      titulo_carpeta = formatear_titulo(carpeta)
+                      html.append(f"<details>\n<summary>📁 <strong>{titulo_carpeta}</strong></summary>\n<blockquote>\n{contenido_sub}\n</blockquote>\n</details>")
 
+              if archivos:
+                  items = []
                   for arch in archivos:
-                      ruta_fs = os.path.join(root, arch)
-                      ruta_url = "./" + urllib.parse.quote(ruta_fs.replace(os.sep, "/"))
-                      titulo = os.path.splitext(arch)[0] if arch.lower().endswith(".md") else arch
+                      ruta_fs = os.path.join(ruta_actual, arch)
+                      rel_path = os.path.relpath(ruta_fs, ".")
+                      ruta_url = "./" + urllib.parse.quote(rel_path.replace(os.sep, "/"))
+                      nombre_sin_ext = os.path.splitext(arch)
+                      titulo = formatear_titulo(nombre_sin_ext)
+                      items.append(f"<li>📄 <a href=\"{ruta_url}\">{titulo}</a></li>")
+                  html.append("<ul>\n" + "\n".join(items) + "\n</ul>")
 
-                      if arch.lower().endswith(".md"):
-                          with open(ruta_fs, "r", encoding="utf-8", errors="ignore") as nf:
-                              for l in nf:
-                                  if l.startswith("# "):
-                                      titulo = l[2:].strip()
-                                      break
+              return "\n".join(html)
 
-                      lineas.append(f"{indent}- [{titulo}]({ruta_url})")
-
-              if lineas:
-                  bloques.append(f"### {cat}\n" + "\n".join(lineas))
-
-          resultado = "\n\n".join(bloques) if bloques else "*(Próximamente)*"
+          resultado = construir_arbol(".")
+          if not resultado:
+              resultado = "*(Próximamente)*"
 
           with open("README.md", "r", encoding="utf-8") as f:
               contenido = f.read()
@@ -84,4 +99,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@://github.com"
           git add README.md
-          git diff --staged --quiet || (git commit -m "docs: actualizar índice automático de handbook" && git push)
+          git diff --staged --quiet || (git commit -m "docs: actualizar índice desplegable de handbook" && git push)

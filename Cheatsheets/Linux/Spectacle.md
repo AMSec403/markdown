@@ -1,4 +1,5 @@
-# Instalación 
+# Spectacle
+## Instalación 
 
 ```bash
 sudo apt install kde-spectacle
