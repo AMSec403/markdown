@@ -82,8 +82,8 @@ Repositorio personal de notas, guías, scripts y recursos relacionados con segur
 </blockquote>
 </details>
 <ul>
-<li>📄 <a href="./Cheatsheets/Markdown.md">⚠️ Sin título (Markdown.md)</a></li>
-<li>📄 <a href="./Cheatsheets/Servidores%20NTP.md">⚠️ Sin título (Servidores NTP.md)</a></li>
+<li>📄 <a href="./Cheatsheets/Markdown.md">Markdown</a></li>
+<li>📄 <a href="./Cheatsheets/Servidores%20NTP.md">Servidores NTP</a></li>
 </ul>
 </blockquote>
 </details>
