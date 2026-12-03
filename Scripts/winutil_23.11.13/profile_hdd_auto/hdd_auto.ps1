@@ -27,4 +27,4 @@ Set-Service -Name "SysMain" -StartupType Disabled -ErrorAction SilentlyContinue
 # 3. Ejecutar WinUtil con tu perfil JSON de forma desatendida
 Write-Host "Iniciando WinUtil con configuracion personalizada..." -ForegroundColor Green
 $ConfigURL = "https://raw.githubusercontent.com/AMSec404/handbook/main/Scripts/winutil_23.11.13/profile_hdd_auto/hdd-profile.json"
-Invoke-Expression "& { $(Invoke-RestMethod 'https://christitus.com/win') } -Config '$ConfigURL' -Run"
+& ([ScriptBlock]::Create((Invoke-RestMethod 'https://christitus.com/win'))) -Config $ConfigURL
